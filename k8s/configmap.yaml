@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cache-config
+data:
+  REDIS_URL: redis://redis:6379
+  MODEL_URL: http://mock-model:4000
