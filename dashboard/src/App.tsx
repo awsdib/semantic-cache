@@ -1,7 +1,13 @@
 import { useState } from 'react';
+import { UserMessage } from './components/UserMessage';
+import { ServerMessage } from './components/ServerMessage';
+import { ChatComposer } from './components/ChatComposer';
 
 type Entry = {
-  prompt: string; at: string; source: 'cache' | 'model';
+  prompt: string; 
+  at: string; 
+  at1: string; 
+  source: 'cache' | 'model';
   response: string; ms: number; score?: number; matched?: string;
   ttl?: number
 };
@@ -12,17 +18,13 @@ const fmtDuration = (ms: number) =>
   : ms < 60000 ? `${(ms / 1000).toFixed(1)}s`
   : `${(ms / 60000).toFixed(1)} min`;
 
-const fmtTtl = (s: number) =>
-  s < 0 ? 'never' : s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
 
 export default function App() {
-  const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [feed, setFeed] = useState<Entry[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
 
-  async function ask(e: React.FormEvent) {
-    e.preventDefault();
+  async function ask(prompt: string) {
     if (!prompt.trim() || busy) return;
     setBusy(true);
     try {
@@ -33,7 +35,8 @@ export default function App() {
       const data = await res.json();
       setFeed(f => [{ ...data, prompt, at: new Date().toLocaleTimeString() }, ...f]);
       setStats(await (await fetch('/stats')).json());
-      setPrompt('');
+    } catch(e) {
+      console.error(e);
     } finally { setBusy(false); }
   }
 
@@ -45,31 +48,63 @@ export default function App() {
   }
 
   return (
-    <div style={{ maxWidth: 700, margin: '2rem auto', fontFamily: 'system-ui' }}>
-      <h1>Semantic Cache</h1>
-      <form onSubmit={ask} style={{ display: 'flex', gap: 8 }}>
-        <input value={prompt} onChange={e => setPrompt(e.target.value)}
-               placeholder="ask something…" style={{ flex: 1, padding: 8 }} />
-        <button disabled={busy}>{busy ? 'thinking…' : 'Ask'}</button>
-      </form>
-      {stats && (
-        <>
-        <p>hits {stats.hits} · misses {stats.misses} · hit rate{' '}
-          {stats.hitRate == null ? '–' : `${(stats.hitRate * 100).toFixed(0)}%`}
-          {' · '}<b>Saved {fmtDuration(stats.savedMs)}</b> of model time</p>
-          <button onClick={resetCache}>Reset Cache</button>
-        </>
-      )}
-      {feed.map((e, i) => (
-        <div key={i} style={{
-          borderLeft: `6px solid ${e.source === 'cache' ? 'seagreen' : 'darkorange'}`,
-          background: '#f6f6f6', padding: 12, marginTop: 10 }}>
-          <b>{e.prompt}</b> <small>{e.at} · {e.source.toUpperCase()} · {e.ms}ms
-            {e.score !== undefined && ` · score ${e.score.toFixed(3)}`}</small>
-          {e.matched && <div><small>matched: “{e.matched}”</small><small>{e.ttl !== undefined && ` · expires in ${fmtTtl(e.ttl)}`}</small></div>}
-          <div>{e.response}</div>
+    <div style={{ maxWidth: 700, width: "30vw", margin: '2rem auto', fontFamily: 'system-ui',
+      boxShadow: "0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a",
+      borderRadius: "8px",
+     }}>
+      <div style={{
+          textAlign:"left", 
+          padding: "10px 0", 
+          background: "#f5f5f5", 
+          color: "#fff", 
+          borderRadius: "8px 8px 0 0",
+          display: "flex",
+        }}>
+        <div style={{flexGrow: 1}}>  
+          <h3 style={{margin: 0, padding: "0 10px", color: "#000"}}>Semantic Cache</h3>
+          {stats && (
+            <div style={{padding: "0 10px", fontSize: "12px", color: "#666", lineHeight: "1.5"}}>
+              <p>hits {stats.hits} · misses {stats.misses} · hit rate{' '}
+                {stats.hitRate == null ? '–' : `${(stats.hitRate * 100).toFixed(0)}%`}
+              </p>
+              <p><b>Saved {fmtDuration(stats.savedMs)}</b> of model time</p>
+            </div>
+          )}
         </div>
-      ))}
+        <button style={{    
+          height: "fit-content",
+          borderRadius: "10px",
+          border: "none",
+          padding: "10px 20px",
+          background: "#c7abab",
+          marginRight: "10px"}} onClick={resetCache}>Reset Cache</button>
+      </div>
+      <div style={{padding: "20px 10px"}}>
+        <div style={{ width: "100%", fontSize: "14px", color: "#000"}}>
+          <div style={{
+                bottom: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                padding: "10px 0"
+            }}>
+            {feed.map((e, i) => (
+              <>
+                <UserMessage key={`user-feed-item-${i}`} prompt={e.prompt} at={e.at} />
+                <ServerMessage key={`server-feed-item-${i}`} 
+                  response={e.response} 
+                  at={e.at}
+                  source={e.source.toUpperCase()} 
+                  ms={e.ms} 
+                  score={e.score?.toFixed(3) || undefined}
+                  matched={e.matched}
+                  ttl={e.ttl}
+                />
+              </>
+            ))}
+          </div>
+        </div>
+        <ChatComposer ask={ask} busy={busy} />
+      </div>
     </div>
   );
 }
